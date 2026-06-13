@@ -47,7 +47,8 @@ export default function DocumentUploadManagement() {
 
   const getPreviewUrl = (filePath: string) => {
     const filename = filePath.replace(/\\/g, '/').split('/').pop();
-    return `http://localhost:5000/api/v1/document/file/${filename}`;
+    const base = (import.meta.env.VITE_API_URL as string) || 'http://localhost:5000/api/v1';
+    return `${base}/document/file/${filename}`;
   };
 
   useEffect(() => {

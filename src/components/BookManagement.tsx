@@ -58,6 +58,7 @@ function BookMarketplace() {
   const [contracting, setContracting] = useState(false);
   const [contractError, setContractError] = useState("");
   const [contractSuccess, setContractSuccess] = useState(false);
+  const [documentFetching, setDocumentFetching] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -72,7 +73,7 @@ function BookMarketplace() {
     })();
   }, []);
 
-  const handleOpenContract = (book: Book) => {
+  const handleOpenContract = async (book: Book) => {
     setContractTarget(book);
     setContractForm({
       title: `Publishing Agreement — ${book.name}`,
@@ -81,6 +82,16 @@ function BookMarketplace() {
     });
     setContractError("");
     setContractSuccess(false);
+
+    setDocumentFetching(true);
+    try {
+      const res = await api.get<{ success: boolean; data: { id: number } | null }>(`/document/by-book/${book.id}`);
+      setContractForm((prev) => ({ ...prev, documentId: res.data ? String(res.data.id) : "" }));
+    } catch {
+      // non-critical — leave documentId empty
+    } finally {
+      setDocumentFetching(false);
+    }
   };
 
   const handleContractChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -127,7 +138,7 @@ function BookMarketplace() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Book Marketplace</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Book Management</h1>
         <p className="text-slate-400 text-sm mt-1">
           Browse all story books available on the BULLPEN protocol.
         </p>
@@ -347,7 +358,15 @@ function BookMarketplace() {
                       </div>
                       <div>
                         <label className="dense-label block mb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Document ID</label>
-                        <input name="documentId" type="number" value={contractForm.documentId} onChange={handleContractChange} placeholder="Optional" className="w-full bg-slate-950 border border-white/5 rounded-lg px-3 py-2.5 text-sm text-white outline-none focus:border-indigo-500 transition-colors" />
+                        <div className="w-full bg-slate-950 border border-white/5 rounded-lg px-3 py-2.5 text-sm flex items-center gap-2 min-h-[42px]">
+                          {documentFetching ? (
+                            <><Loader2 size={12} className="animate-spin text-slate-500" /><span className="text-slate-500 text-xs">Fetching...</span></>
+                          ) : contractForm.documentId ? (
+                            <><span className="text-emerald-400 font-mono font-bold">#{contractForm.documentId}</span><span className="text-[10px] text-slate-500 ml-1">auto-detected</span></>
+                          ) : (
+                            <span className="text-slate-500 text-xs italic">No document found for this book</span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
