@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { User, Mail, Lock, Globe, Wallet, Key, Loader2, CheckCircle2, ChevronRight } from "lucide-react";
+import { User, Mail, Lock, Globe, Wallet, Key, Loader2, CheckCircle2, ChevronRight, BookMarked } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
 
@@ -231,4 +231,3 @@ export default function Register() {
   );
 }
 
-import { BookMarked } from "lucide-react";

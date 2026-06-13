@@ -10,15 +10,21 @@ import {
   X,
   LogOut,
   Bell,
-  Search
+  Search,
+  Loader2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate } from "react-router-dom";
+import { api } from "../services/api";
 import BookManagement from "./BookManagement";
 import DocumentUploadManagement from "./DocumentUploadManagement";
 import PurchaseContract from "./PurchaseContract";
 import ContractAvailability from "./ContractAvailability";
 import { useAuth } from "../context/AuthContext";
+import {
+  PieChart, Pie, Cell, Tooltip, ResponsiveContainer,
+  AreaChart, Area, XAxis, YAxis, CartesianGrid,
+} from "recharts";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -28,28 +34,52 @@ export default function Dashboard() {
 
   const [balanceEth, setBalanceEth] = useState<string | null>(null);
   const [pendingCount, setPendingCount] = useState<number | null>(null);
+  interface AgreementRow {
+    id: number;
+    title: string;
+    status: string;
+    amount: number;
+    discountPrice: number | null;
+    endDate: string;
+    createdAt: string;
+    blockchainAddress: string | null;
+    book: { id: number; name: string };
+    author: { id: number; f_name: string; l_name: string };
+    publisher: { id: number; f_name: string; l_name: string };
+    buyer: { id: number; f_name: string; l_name: string } | null;
+  }
+
+  const [agreements, setAgreements] = useState<AgreementRow[]>([]);
+  const [agreementsLoading, setAgreementsLoading] = useState(false);
+  const [agreementPage, setAgreementPage] = useState(1);
+  const AGREEMENTS_PER_PAGE = 3;
+
+  const STATUS_COLORS: Record<string, string> = {
+    DRAFT:     'bg-slate-500/10 text-slate-400 border-slate-500/20',
+    PENDING:   'bg-amber-500/10 text-amber-400 border-amber-500/20',
+    APPROVED:  'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+    REJECTED:  'bg-red-500/10 text-red-400 border-red-500/20',
+    COMPLETED: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+    SELLING:   'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
+    SOLD:      'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  };
 
   useEffect(() => {
     if (!user) return;
-    // Fetch wallet balance
-    fetch(`http://localhost:5000/api/v1/user/${user.id}/balance`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-    })
-      .then((r) => r.json())
+
+    api.get<{ balanceEth?: string }>(`/user/${user.id}/balance`)
       .then((d) => setBalanceEth(d.balanceEth ?? '0'))
       .catch(() => setBalanceEth('0'));
 
-    // Fetch pending agreements count
-    fetch(`http://localhost:5000/api/v1/agreement`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
-    })
-      .then((r) => r.json())
+    setAgreementsLoading(true);
+    api.get<{ success: boolean; data: AgreementRow[] }>('/agreement')
       .then((d) => {
         const all = d.data ?? [];
-        const count = all.filter((a: { status: string }) => a.status === 'PENDING').length;
-        setPendingCount(count);
+        setPendingCount(all.filter((a) => a.status === 'PENDING').length);
+        setAgreements(all);
       })
-      .catch(() => setPendingCount(0));
+      .catch(() => setPendingCount(0))
+      .finally(() => setAgreementsLoading(false));
   }, [user]);
 
   const allMenuItems = [
@@ -170,30 +200,153 @@ export default function Dashboard() {
                       <p className="text-slate-400 text-sm mt-1">Manage your blockchain-backed assets and agreements.</p>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                      {/* Sample Content Cards */}
-                      <div className="lg:col-span-2 space-y-6">
-                        <div className="glass-panel p-6 rounded-xl border border-white/5">
-                          <h3 className="dense-label mb-4">Active Ledger State</h3>
-                          <div className="space-y-4">
-                            {[1, 2, 3].map((i) => (
-                              <div key={i} className="flex items-center justify-between p-4 bg-slate-950 rounded-lg border border-white/5">
-                                <div className="flex items-center gap-4">
-                                  <div className="w-10 h-10 bg-indigo-500/10 rounded-lg flex items-center justify-center">
-                                    <FileText className="text-indigo-400" size={20} />
-                                  </div>
-                                  <div>
-                                    <p className="text-sm font-bold">Contract_v{i}.tx</p>
-                                    <p className="text-[10px] font-mono text-slate-500 tracking-wider">0x{Math.random().toString(16).slice(2, 10)}...confirmed</p>
-                                  </div>
-                                </div>
-                                <span className="px-2 py-1 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold rounded uppercase tracking-widest border border-emerald-500/20">Verified</span>
-                              </div>
-                            ))}
+                    <div className="space-y-6">
+                      {/* Active Ledger State - cards */}
+                      <div className="glass-panel rounded-2xl border border-white/5 bg-slate-900/40 p-6">
+                        <div className="flex items-center justify-between mb-6">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
+                              <FileText size={16} className="text-indigo-400" />
+                            </div>
+                            <div>
+                              <h3 className="text-sm font-bold text-white tracking-tight">Active Ledger State</h3>
+                              <p className="text-[10px] text-slate-500 mt-0.5">All on-chain publishing agreements</p>
+                            </div>
                           </div>
+                          <span className="text-[10px] font-mono text-slate-400 bg-white/5 px-2.5 py-1 rounded-full border border-white/5">
+                            {agreements.length} record{agreements.length !== 1 ? 's' : ''}
+                          </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {agreementsLoading ? (
+                          <div className="flex items-center justify-center py-16">
+                            <Loader2 size={28} className="animate-spin text-slate-500" />
+                          </div>
+                        ) : agreements.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-600 border border-dashed border-white/10 rounded-xl">
+                            <FileText size={36} />
+                            <p className="text-xs font-medium text-slate-500">No agreements on the ledger yet.</p>
+                          </div>
+                        ) : (
+                          <>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                            {agreements.slice((agreementPage - 1) * AGREEMENTS_PER_PAGE, agreementPage * AGREEMENTS_PER_PAGE).map((a, i) => {
+                              const GLOWS = [
+                                'before:bg-indigo-500',
+                                'before:bg-violet-500',
+                                'before:bg-emerald-500',
+                                'before:bg-amber-500',
+                                'before:bg-sky-500',
+                                'before:bg-rose-500',
+                              ];
+                              const ACCENTS = [
+                                { border: 'border-indigo-500/20', tag: 'bg-indigo-500/10 text-indigo-300 border-indigo-500/20', dot: 'bg-indigo-400' },
+                                { border: 'border-violet-500/20', tag: 'bg-violet-500/10 text-violet-300 border-violet-500/20', dot: 'bg-violet-400' },
+                                { border: 'border-emerald-500/20', tag: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20', dot: 'bg-emerald-400' },
+                                { border: 'border-amber-500/20',  tag: 'bg-amber-500/10 text-amber-300 border-amber-500/20',   dot: 'bg-amber-400'  },
+                                { border: 'border-sky-500/20',    tag: 'bg-sky-500/10 text-sky-300 border-sky-500/20',         dot: 'bg-sky-400'    },
+                                { border: 'border-rose-500/20',   tag: 'bg-rose-500/10 text-rose-300 border-rose-500/20',      dot: 'bg-rose-400'   },
+                              ];
+                              const accent = ACCENTS[i % ACCENTS.length];
+                              return (
+                                <motion.div
+                                  key={a.id}
+                                  initial={{ opacity: 0, y: 12 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{ duration: 0.2, delay: (i % 6) * 0.05 }}
+                                  className={`relative bg-slate-900 border ${accent.border} rounded-2xl p-5 flex flex-col gap-4 hover:bg-slate-800/60 transition-colors overflow-hidden group`}
+                                >
+                                  {/* top-left corner glow */}
+                                  <div className={`absolute -top-6 -left-6 w-20 h-20 rounded-full blur-2xl opacity-20 ${GLOWS[i % GLOWS.length]}`} />
+
+                                  {/* header row */}
+                                  <div className="flex items-start justify-between gap-3 relative">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div className={`w-2 h-2 rounded-full shrink-0 ${accent.dot}`} />
+                                      <p className="text-sm font-bold text-white leading-snug truncate">{a.title}</p>
+                                    </div>
+                                    <span className={`shrink-0 text-[9px] font-mono font-bold px-2 py-0.5 rounded border uppercase tracking-widest ${accent.tag}`}>
+                                      #{a.id}
+                                    </span>
+                                  </div>
+
+                                  {/* divider */}
+                                  <div className="h-px bg-white/5" />
+
+                                  {/* status badge */}
+                                  <div className="flex items-center gap-2">
+                                    <p className="text-[9px] font-mono text-slate-500 uppercase tracking-widest">Status</p>
+                                    <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border uppercase tracking-widest ${STATUS_COLORS[a.status] ?? 'bg-slate-500/10 text-slate-400 border-slate-500/20'}`}>
+                                      {a.status}
+                                    </span>
+                                  </div>
+
+                                  {/* blockchain address */}
+                                  <div className="relative">
+                                    <p className="text-[9px] font-mono text-slate-500 uppercase tracking-widest mb-1.5">Blockchain Address</p>
+                                    {a.blockchainAddress ? (
+                                      <div className="flex items-center gap-2 bg-slate-950/60 border border-white/5 rounded-lg px-3 py-2">
+                                        <div className={`w-1.5 h-1.5 rounded-full shrink-0 animate-pulse ${accent.dot}`} />
+                                        <p className="text-[11px] font-mono text-slate-300 truncate">{a.blockchainAddress}</p>
+                                      </div>
+                                    ) : (
+                                      <div className="flex items-center gap-2 bg-slate-950/40 border border-white/5 border-dashed rounded-lg px-3 py-2">
+                                        <div className="w-1.5 h-1.5 rounded-full bg-amber-400/60 shrink-0" />
+                                        <p className="text-[11px] font-mono text-slate-500 italic">Pending on-chain deployment</p>
+                                      </div>
+                                    )}
+                                  </div>
+                                </motion.div>
+                              );
+                            })}
+                          </div>
+
+                          {/* Pagination */}
+                          {agreements.length > AGREEMENTS_PER_PAGE && (() => {
+                            const totalPages = Math.ceil(agreements.length / AGREEMENTS_PER_PAGE);
+                            return (
+                              <div className="flex items-center justify-between mt-5 pt-4 border-t border-white/5">
+                                <p className="text-[10px] font-mono text-slate-500">
+                                  Showing {(agreementPage - 1) * AGREEMENTS_PER_PAGE + 1}–{Math.min(agreementPage * AGREEMENTS_PER_PAGE, agreements.length)} of {agreements.length}
+                                </p>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    onClick={() => setAgreementPage((p) => Math.max(1, p - 1))}
+                                    disabled={agreementPage === 1}
+                                    className="w-7 h-7 rounded-lg border border-white/10 bg-white/5 hover:bg-indigo-600 hover:border-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center justify-center text-slate-300"
+                                  >
+                                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M7.5 9L4.5 6L7.5 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                                  </button>
+                                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((page) => (
+                                    <button
+                                      key={page}
+                                      onClick={() => setAgreementPage(page)}
+                                      className={`w-7 h-7 rounded-lg border text-[10px] font-mono font-bold transition-all ${
+                                        page === agreementPage
+                                          ? 'bg-indigo-600 border-indigo-500 text-white'
+                                          : 'border-white/10 bg-white/5 hover:bg-white/10 text-slate-400'
+                                      }`}
+                                    >
+                                      {page}
+                                    </button>
+                                  ))}
+                                  <button
+                                    onClick={() => setAgreementPage((p) => Math.min(totalPages, p + 1))}
+                                    disabled={agreementPage === totalPages}
+                                    className="w-7 h-7 rounded-lg border border-white/10 bg-white/5 hover:bg-indigo-600 hover:border-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed transition-all flex items-center justify-center text-slate-300"
+                                  >
+                                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M4.5 3L7.5 6L4.5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                          </>
+                        )}
+                      </div>
+
+                      {/* Metric cards row */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                           <div className="glass-panel p-6 rounded-xl border border-white/5">
                             <p className="dense-label mb-2">Total Earnings</p>
                             <h4 className="text-3xl font-black tracking-tighter text-indigo-400">
@@ -212,17 +365,148 @@ export default function Dashboard() {
                               <span className="text-[10px] font-mono text-amber-300 uppercase tracking-[0.15em]">Pending Contracts</span>
                             </div>
                           </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-6">
-                        <div className="glass-panel p-6 rounded-xl border border-white/5">
-                          <h3 className="dense-label mb-4">Quick Setup</h3>
-                          <div className="space-y-3">
-                            <button className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded uppercase tracking-widest transition-all">New Contract</button>
+                          <div className="glass-panel p-6 rounded-xl border border-white/5">
+                            <p className="dense-label mb-2">Total Agreements</p>
+                            <h4 className="text-3xl font-black tracking-tighter text-violet-400">
+                              {agreements.length}
+                            </h4>
+                            <div className="mt-4 h-12 w-full bg-violet-500/5 rounded border border-violet-500/10 flex items-center justify-center">
+                              <span className="text-[10px] font-mono text-violet-300 uppercase tracking-[0.15em]">On Ledger</span>
+                            </div>
                           </div>
                         </div>
-                      </div>
+
+                      {/* Charts row */}
+                      {(() => {
+                        const STATUS_PIE_COLORS: Record<string, string> = {
+                          DRAFT: '#64748b', PENDING: '#f59e0b', APPROVED: '#10b981',
+                          REJECTED: '#ef4444', COMPLETED: '#3b82f6', SELLING: '#6366f1', SOLD: '#8b5cf6',
+                        };
+
+                        const userAgreements = agreements.filter((a) => {
+                          if (!user) return false;
+                          if (user.role === 'Author')    return a.author.id === user.id;
+                          if (user.role === 'Publisher') return a.publisher.id === user.id;
+                          if (user.role === 'Buyer')     return a.buyer?.id === user.id;
+                          return false;
+                        });
+
+                        const noDataState = (label: string) => (
+                          <div className="flex flex-col items-center justify-center h-40 gap-2 text-slate-600">
+                            <FileText size={28} />
+                            <p className="text-xs font-medium text-slate-500 text-center">{label}</p>
+                          </div>
+                        );
+
+                        const statusChartData = Object.entries(
+                          userAgreements.reduce<Record<string, number>>((acc, a) => {
+                            acc[a.status] = (acc[a.status] || 0) + 1;
+                            return acc;
+                          }, {})
+                        ).map(([status, count]) => ({ status, count }));
+
+                        const monthlyMap = new Map<string, { month: string; count: number; sortKey: string }>();
+                        userAgreements.forEach((a) => {
+                          const d = new Date(a.createdAt);
+                          const sortKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                          const month = d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+                          if (!monthlyMap.has(sortKey)) monthlyMap.set(sortKey, { month, count: 0, sortKey });
+                          monthlyMap.get(sortKey)!.count++;
+                        });
+                        const monthlyChartData = Array.from(monthlyMap.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+
+                        return (
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+                            {/* Status Donut */}
+                            <div className="glass-panel rounded-2xl border border-white/5 bg-slate-900/40 p-6">
+                              <div className="flex items-center gap-3 mb-5">
+                                <div className="w-8 h-8 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
+                                  <div className="w-3 h-3 rounded-full border-2 border-violet-400" />
+                                </div>
+                                <div>
+                                  <h3 className="text-sm font-bold text-white">Status Distribution</h3>
+                                  <p className="text-[10px] text-slate-500 mt-0.5">Your agreements by current state</p>
+                                </div>
+                              </div>
+                              {statusChartData.length === 0 ? noDataState('No agreements found for your account.') : (
+                                <div className="flex items-center gap-6">
+                                  <ResponsiveContainer width="50%" height={160}>
+                                    <PieChart>
+                                      <Pie
+                                        data={statusChartData}
+                                        dataKey="count"
+                                        nameKey="status"
+                                        cx="50%" cy="50%"
+                                        innerRadius={45}
+                                        outerRadius={70}
+                                        paddingAngle={3}
+                                        strokeWidth={0}
+                                      >
+                                        {statusChartData.map((entry) => (
+                                          <Cell key={entry.status} fill={STATUS_PIE_COLORS[entry.status] ?? '#64748b'} />
+                                        ))}
+                                      </Pie>
+                                      <Tooltip
+                                        contentStyle={{ background: '#0f172a', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, fontSize: 11, fontFamily: 'monospace' }}
+                                        itemStyle={{ color: '#e2e8f0' }}
+                                        formatter={(value: number, name: string) => [value, name]}
+                                      />
+                                    </PieChart>
+                                  </ResponsiveContainer>
+                                  <div className="flex-1 space-y-2">
+                                    {statusChartData.map((entry) => (
+                                      <div key={entry.status} className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <div className="w-2 h-2 rounded-full shrink-0" style={{ background: STATUS_PIE_COLORS[entry.status] ?? '#64748b' }} />
+                                          <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider truncate">{entry.status}</span>
+                                        </div>
+                                        <span className="text-[10px] font-mono font-bold text-white shrink-0">{entry.count}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Monthly Activity */}
+                            <div className="glass-panel rounded-2xl border border-white/5 bg-slate-900/40 p-6">
+                              <div className="flex items-center gap-3 mb-5">
+                                <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
+                                  <div className="w-3.5 h-0.5 bg-indigo-400 rounded" />
+                                </div>
+                                <div>
+                                  <h3 className="text-sm font-bold text-white">Monthly Activity</h3>
+                                  <p className="text-[10px] text-slate-500 mt-0.5">Your agreements created per month</p>
+                                </div>
+                              </div>
+                              {monthlyChartData.length === 0 ? noDataState('No activity data found for your account.') : (
+                              <ResponsiveContainer width="100%" height={160}>
+                                <AreaChart data={monthlyChartData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
+                                  <defs>
+                                    <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+                                      <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                                      <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                                    </linearGradient>
+                                  </defs>
+                                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
+                                  <XAxis dataKey="month" tick={{ fontSize: 10, fontFamily: 'monospace', fill: '#64748b' }} axisLine={false} tickLine={false} />
+                                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fontFamily: 'monospace', fill: '#64748b' }} axisLine={false} tickLine={false} />
+                                  <Tooltip
+                                    contentStyle={{ background: '#0f172a', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, fontSize: 11, fontFamily: 'monospace' }}
+                                    itemStyle={{ color: '#e2e8f0' }}
+                                    formatter={(value: number) => [value, 'Agreements']}
+                                  />
+                                  <Area type="monotone" dataKey="count" stroke="#6366f1" strokeWidth={2} fill="url(#areaGrad)" dot={{ fill: '#6366f1', r: 3, strokeWidth: 0 }} activeDot={{ r: 5, fill: '#818cf8' }} />
+                                </AreaChart>
+                              </ResponsiveContainer>
+                              )}
+                            </div>
+
+                          </div>
+                        );
+                      })()}
+
                     </div>
                   </>
                 ) : (

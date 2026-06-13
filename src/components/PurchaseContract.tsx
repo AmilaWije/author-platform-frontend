@@ -11,6 +11,7 @@ import {
   AlertCircle,
   Tag,
   ShoppingBag,
+  Eye,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { api } from "../services/api";
@@ -30,6 +31,7 @@ interface Agreement {
   startDate: string;
   endDate: string;
   blockchainAddress: string | null;
+  pdfPath: string | null;
   createdAt: string;
 }
 
@@ -75,6 +77,13 @@ export default function PurchaseContract() {
   const [discountPrice, setDiscountPrice] = useState("");
   const [selling, setSelling] = useState(false);
   const [sellError, setSellError] = useState("");
+
+  const [previewAgreement, setPreviewAgreement] = useState<Agreement | null>(null);
+
+  const getPdfUrl = (id: number) => {
+    const base = (import.meta.env.VITE_API_URL as string) || 'http://localhost:5000/api/v1';
+    return `${base}/agreement/${id}/pdf`;
+  };
 
   useEffect(() => {
     fetchAll();
@@ -282,15 +291,26 @@ export default function PurchaseContract() {
                         <td className="py-4 px-5 font-mono text-slate-400">{new Date(a.endDate).toLocaleDateString()}</td>
                         <td className="py-4 px-5 font-mono text-indigo-400 truncate max-w-[120px]" title={a.blockchainAddress ?? ""}>{a.blockchainAddress ? `${a.blockchainAddress.slice(0, 10)}...` : "—"}</td>
                         <td className="py-4 px-5">
-                          {a.status === "APPROVED" && user?.role === "Author" && (
-                            <button
-                              onClick={() => handleOpenSell(a)}
-                              className="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-xs rounded-md flex items-center gap-1.5 transition-all whitespace-nowrap"
-                            >
-                              <ShoppingBag size={11} />
-                              Sell Contract
-                            </button>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {a.pdfPath && (
+                              <button
+                                onClick={() => setPreviewAgreement(a)}
+                                className="px-3 py-1.5 bg-white/5 hover:bg-indigo-600 border border-white/10 hover:border-indigo-500 text-slate-300 hover:text-white font-semibold text-xs rounded-md flex items-center gap-1.5 transition-all whitespace-nowrap"
+                              >
+                                <Eye size={11} />
+                                Preview
+                              </button>
+                            )}
+                            {a.status === "APPROVED" && user?.role === "Author" && (
+                              <button
+                                onClick={() => handleOpenSell(a)}
+                                className="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-xs rounded-md flex items-center gap-1.5 transition-all whitespace-nowrap"
+                              >
+                                <ShoppingBag size={11} />
+                                Sell Contract
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </motion.tr>
                     ))
@@ -475,6 +495,62 @@ export default function PurchaseContract() {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* PDF Preview Modal */}
+      <AnimatePresence>
+        {previewAgreement && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setPreviewAgreement(null)}
+              className="absolute inset-0 bg-black/85 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 10 }}
+              className="relative w-full max-w-4xl h-[85vh] bg-slate-900 border border-white/10 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-white/5 shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="p-1.5 bg-indigo-600/10 rounded-lg text-indigo-400 border border-indigo-500/20">
+                    <Eye size={16} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-white truncate max-w-md">{previewAgreement.title}</p>
+                    <p className="text-[10px] text-slate-500 font-mono">Agreement #{previewAgreement.id} &mdash; {previewAgreement.book.name}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={getPdfUrl(previewAgreement.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg uppercase tracking-wider transition-colors"
+                  >
+                    Open in Tab
+                  </a>
+                  <button
+                    onClick={() => setPreviewAgreement(null)}
+                    className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 bg-slate-950">
+                <iframe
+                  src={getPdfUrl(previewAgreement.id)}
+                  className="w-full h-full border-0"
+                  title={previewAgreement.title}
+                />
+              </div>
             </motion.div>
           </div>
         )}
